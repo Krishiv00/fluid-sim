@@ -8,8 +8,6 @@ class Application {
 private:
     void setupViewport();
 
-    void renderParticles() const;
-
     // ctx
     mutable gl::Window m_Window;
     gl::Clock m_Clock;

@@ -1,12 +1,13 @@
-#include <iostream>
-
 #include "Application.hpp"
 
 void Application::setupViewport() {
-    gl::Camera2D camera(vec2f(), vec2f(m_Window.GetSize()));
+    const vec2u size = m_Window.GetSize();
+    if (size.x == 0u || size.y == 0u) return;
+
+    gl::Camera2D camera{vec2f(), vec2f(size)};
     camera.SetZoom(sim::SimScale);
 
-    m_Simulation.SetViewport(m_Window.GetSize().x / sim::SimScale, m_Window.GetSize().y / sim::SimScale);
+    m_Simulation.SetViewport(size.x / sim::SimScale, size.y / sim::SimScale);
 
     m_Shader.Use();
     m_Shader.SetUniform("u_Camera", camera);
@@ -17,6 +18,8 @@ Application::Application() {
         1280, 720, "Fluid Simulation", gl::Mode::Mode2D,
         gl::Style::Default, gl::State::Windowed
     );
+
+    m_Window.SetFullscreen(true);
 
     (void)m_Shader.LoadFromFile(
         "Resources/Shaders/vert.glsl",
@@ -48,11 +51,9 @@ void Application::HandleEvents() {
                 m_Window.Close();
             } else if (key->Scancode == gl::Keyboard::Scancode::Enter) {
                 m_SimulationRunning ^= 1;
-            } else if (key->Scancode == gl::Keyboard::Scancode::D) {
-                const vec2f mousePos = vec2f(gl::Mouse::GetPosition(m_Window)) / sim::SimScale;
-                const float density = m_Simulation.DensityAt(mousePos);
-
-                std::cout << "Density: " << density << std::endl;
+            } else if (key->Scancode == gl::Keyboard::Scancode::F11) {
+                m_Window.SetFullscreen(!m_Window.GetFullscreen());
+                setupViewport();
             }
         }
     }
@@ -62,13 +63,14 @@ void Application::Update() {
     const float deltaTime = m_Clock.Restart();
 
     // mouse interaction, left button pulls particles and right button pushes them
-    const vec2f mousePos = vec2f(gl::Mouse::GetPosition(m_Window)) / sim::SimScale;
     const bool pulling = gl::Mouse::IsButtonPressed(gl::Mouse::Button::Left);
     const bool pushing = gl::Mouse::IsButtonPressed(gl::Mouse::Button::Right);
 
     float strength = 0.f;
     if (pushing) strength = -sim::InteractionStrength;
     else if (pulling) strength = sim::InteractionStrength;
+
+    const vec2f mousePos = vec2f(gl::Mouse::GetPosition(m_Window)) / sim::SimScale;
 
     m_Simulation.SetInteraction(mousePos, strength);
 
@@ -78,20 +80,16 @@ void Application::Update() {
         for (int i = 0; i < Steps; ++i) m_Simulation.Step(stepDelta);
     }
 
-    m_Perft.Tick();
-    m_Window.SetTitle("Fluid Simulation | Fps: " + std::to_string(m_Perft.GetAverageFPS()));
-}
-
-void Application::renderParticles() const {
-    m_Shader.Use();
-
-    m_Vao.Draw(m_Simulation.GetPositions());
+    if (m_Perft.Tick()) {
+        m_Window.SetTitle("Fluid Simulation | Fps: " + std::to_string(m_Perft.GetAverageFPS()));
+    }
 }
 
 void Application::Render() const {
-    m_Window.Clear();
+    m_Window.Clear(gl::Color::Black, false);
 
-    renderParticles();
+    m_Shader.Use();
+    m_Vao.Draw(m_Simulation.GetPositions());
 
     m_Window.Display();
 }

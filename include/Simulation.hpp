@@ -15,7 +15,7 @@ namespace sim {
     constexpr inline float Gravity = 12.f;
     constexpr inline float Damping = 0.95f;
     constexpr inline float SmoothingRadius = 0.35f;
-    constexpr inline float RestDensity = 55.f;
+    constexpr inline float RestDensity = 30.f;
     constexpr inline float Pressure = 500.f;
     constexpr inline float NearPressure = 18.f;
     constexpr inline float Viscosity = 0.06f;
@@ -28,29 +28,28 @@ namespace sim {
 
     constexpr inline float SimScale = 80.f;
 
+    constexpr inline int CellsPerRadius = 2;
+    constexpr inline float CellSize = SmoothingRadius / CellsPerRadius;
+
     // ssbo bindings, the shaders in Resources/Shaders/Compute use the same ones
     namespace binding {
         constexpr inline unsigned int Positions = 0u;
-        constexpr inline unsigned int PredictedPositions = 1u;
-        constexpr inline unsigned int Velocities = 2u;
-        constexpr inline unsigned int Densities = 3u;
-        constexpr inline unsigned int SpatialIndices = 4u;
-        constexpr inline unsigned int SpatialOffsets = 5u;
-        constexpr inline unsigned int Viscosities = 6u;
+        constexpr inline unsigned int Velocities = 1u;
+        constexpr inline unsigned int SortedParticles = 2u;
+        constexpr inline unsigned int PredictedPositions = 3u;
+        constexpr inline unsigned int Densities = 4u;
+        constexpr inline unsigned int ParticleCells = 5u;
+        constexpr inline unsigned int Cells = 6u;
+        constexpr inline unsigned int BlockSums = 7u;
     }
 
     class Engine {
     private:
-        struct SpatialEntry {
-            unsigned int index;
-            unsigned int hash;
-            unsigned int key;
-        };
+        // resizes the grid to cover the viewport
+        void updateGrid();
 
-        static_assert(sizeof(SpatialEntry) == 12, "spatial entry has to match the struct in the shaders");
-
-        // sorts particles by the hash of their cell so neighbours can be looked up
-        void updateSpatialHash();
+        // counting sort of the particles by their grid cell, so neighbours can be looked up
+        void sortParticles();
 
         // brings the particles back from the gpu so more of them can be spawned
         void download();
@@ -60,36 +59,34 @@ namespace sim {
 
         unsigned int m_Count{0u};
 
-        // spatial entries get padded to a power of two so they can be sorted
-        unsigned int m_PaddedCount{0u};
+        unsigned int m_CellBlocks{0u};
+
+        // the viewport changed since the grid was made
+        bool m_GridDirty{true};
 
         // particles were spawned since the last upload,
         // m_Positions and m_Velocities are only up to date while this is set
         bool m_Dirty{false};
 
         gl::SSBO m_PositionsBuffer{binding::Positions};
-        gl::SSBO m_PredictedPositionsBuffer{binding::PredictedPositions};
         gl::SSBO m_VelocitiesBuffer{binding::Velocities};
+
+        gl::SSBO m_SortedParticlesBuffer{binding::SortedParticles};
+        gl::SSBO m_PredictedPositionsBuffer{binding::PredictedPositions};
 
         // x - density, y - near density
         gl::SSBO m_DensitiesBuffer{binding::Densities};
 
-        gl::SSBO m_ViscositiesBuffer{binding::Viscosities};
+        // grid
+        gl::SSBO m_ParticleCellsBuffer{binding::ParticleCells};
+        gl::SSBO m_CellsBuffer{binding::Cells};
+        gl::SSBO m_BlockSumsBuffer{binding::BlockSums};
 
-        // spatial hash
-        gl::SSBO m_SpatialIndicesBuffer{binding::SpatialIndices};
-        gl::SSBO m_SpatialOffsetsBuffer{binding::SpatialOffsets};
-
-        gl::ComputeShader m_ForcesShader;
-        gl::ComputeShader m_HashShader;
-        gl::ComputeShader m_SortLocalShader;
-        gl::ComputeShader m_SortGlobalShader;
-        gl::ComputeShader m_SortMergeShader;
-        gl::ComputeShader m_OffsetsShader;
+        gl::ComputeShader m_PredictShader;
+        gl::ComputeShader m_ScanShader;
+        gl::ComputeShader m_ReorderShader;
         gl::ComputeShader m_DensityShader;
-        gl::ComputeShader m_PressureShader;
-        gl::ComputeShader m_ViscosityShader;
-        gl::ComputeShader m_IntegrateShader;
+        gl::ComputeShader m_SolveShader;
 
         vec2f m_InteractionPoint;
         float m_InteractionStrength{0.f};
@@ -115,12 +112,6 @@ namespace sim {
 
         void Step(float deltaTime);
 
-        // loop over every particle and accumulate
-        // their influence (if any) towards density of this point in space
-        [[nodiscard]]
-        float DensityAt(vec2f point) const;
-
-        [[nodiscard]]
         const gl::SSBO& GetPositions() const {
             return m_PositionsBuffer;
         }
