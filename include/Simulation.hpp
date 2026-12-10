@@ -1,6 +1,10 @@
 #pragma once
 
 #include <vector>
+#include <filesystem>
+
+#include "GLIM/Graphics/SSBO.hpp"
+#include "GLIM/Graphics/Shader.hpp"
 
 #include "GLIM/System/Vector2.hpp"
 using vec2f = gl::Vector2f;
@@ -9,7 +13,7 @@ using vec2u = gl::Vector2u;
 
 namespace sim {
     constexpr inline float Gravity = 12.f;
-    constexpr inline float Damping = 0.7f;
+    constexpr inline float Damping = 0.95f;
     constexpr inline float SmoothingRadius = 0.35f;
     constexpr inline float RestDensity = 55.f;
     constexpr inline float Pressure = 500.f;
@@ -24,6 +28,17 @@ namespace sim {
 
     constexpr inline float SimScale = 80.f;
 
+    // ssbo bindings, the shaders in Resources/Shaders/Compute use the same ones
+    namespace binding {
+        constexpr inline unsigned int Positions = 0u;
+        constexpr inline unsigned int PredictedPositions = 1u;
+        constexpr inline unsigned int Velocities = 2u;
+        constexpr inline unsigned int Densities = 3u;
+        constexpr inline unsigned int SpatialIndices = 4u;
+        constexpr inline unsigned int SpatialOffsets = 5u;
+        constexpr inline unsigned int Viscosities = 6u;
+    }
+
     class Engine {
     private:
         struct SpatialEntry {
@@ -32,34 +47,49 @@ namespace sim {
             unsigned int key;
         };
 
+        static_assert(sizeof(SpatialEntry) == 12, "spatial entry has to match the struct in the shaders");
+
         // sorts particles by the hash of their cell so neighbours can be looked up
         void updateSpatialHash();
 
-        // calls fn(index) for every particle in the 3x3 cells around point
-        template <typename Fn>
-        void forEachNeighbour(vec2f point, Fn&& fn) const;
-
-        // gravity, plus the mouse pulling (strength > 0) or pushing (strength < 0) particles
-        vec2f externalForces(vec2f position, vec2f velocity) const;
-
-        // loop over neighbouring particles and accumulate
-        // their influence (if any) towards this particle's density (x) and near density (y)
-        vec2f densityFor(std::size_t idx) const;
-        vec2f preassureFor(std::size_t idx) const;
-        vec2f viscosityFor(std::size_t idx) const;
-
-        void boxCollisions(vec2f& position, vec2f& velocity);
+        // brings the particles back from the gpu so more of them can be spawned
+        void download();
 
         std::vector<vec2f> m_Positions;
-        std::vector<vec2f> m_PredictedPositions;
         std::vector<vec2f> m_Velocities;
 
-        // x - density, y - near density
-        std::vector<vec2f> m_Densities;
+        unsigned int m_Count{0u};
 
-        // spatial hash, same layout as a gpu buffer
-        std::vector<SpatialEntry> m_SpatialIndices;
-        std::vector<unsigned int> m_SpatialOffsets;
+        // spatial entries get padded to a power of two so they can be sorted
+        unsigned int m_PaddedCount{0u};
+
+        // particles were spawned since the last upload,
+        // m_Positions and m_Velocities are only up to date while this is set
+        bool m_Dirty{false};
+
+        gl::SSBO m_PositionsBuffer{binding::Positions};
+        gl::SSBO m_PredictedPositionsBuffer{binding::PredictedPositions};
+        gl::SSBO m_VelocitiesBuffer{binding::Velocities};
+
+        // x - density, y - near density
+        gl::SSBO m_DensitiesBuffer{binding::Densities};
+
+        gl::SSBO m_ViscositiesBuffer{binding::Viscosities};
+
+        // spatial hash
+        gl::SSBO m_SpatialIndicesBuffer{binding::SpatialIndices};
+        gl::SSBO m_SpatialOffsetsBuffer{binding::SpatialOffsets};
+
+        gl::ComputeShader m_ForcesShader;
+        gl::ComputeShader m_HashShader;
+        gl::ComputeShader m_SortLocalShader;
+        gl::ComputeShader m_SortGlobalShader;
+        gl::ComputeShader m_SortMergeShader;
+        gl::ComputeShader m_OffsetsShader;
+        gl::ComputeShader m_DensityShader;
+        gl::ComputeShader m_PressureShader;
+        gl::ComputeShader m_ViscosityShader;
+        gl::ComputeShader m_IntegrateShader;
 
         vec2f m_InteractionPoint;
         float m_InteractionStrength{0.f};
@@ -67,6 +97,9 @@ namespace sim {
         vec2u m_Viewport;
 
     public:
+        [[nodiscard]]
+        bool LoadShaders(const std::filesystem::path& directory);
+
         void SetViewport(unsigned int width, unsigned int height);
 
         void SpawnParticle(vec2f position);
@@ -77,6 +110,9 @@ namespace sim {
         // strength of 0 turns the interaction off
         void SetInteraction(vec2f point, float strength);
 
+        // moves the spawned particles to the gpu
+        void Upload();
+
         void Step(float deltaTime);
 
         // loop over every particle and accumulate
@@ -85,8 +121,8 @@ namespace sim {
         float DensityAt(vec2f point) const;
 
         [[nodiscard]]
-        const std::vector<vec2f>& GetParticles() const {
-            return m_Positions;
+        const gl::SSBO& GetPositions() const {
+            return m_PositionsBuffer;
         }
     };
 }

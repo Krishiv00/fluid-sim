@@ -26,9 +26,12 @@ Application::Application() {
     m_Shader.Use();
     m_Shader.SetUniform<float>("u_Radius", sim::ParticleRadius * sim::SimScale);
 
+    (void)m_Simulation.LoadShaders("Resources/Shaders/Compute");
+
     setupViewport();
 
     m_Simulation.SpawnCube(60);
+    m_Simulation.Upload();
 
     m_Vao.SetPrimitiveType(gl::PrimitiveType::Points);
     m_Vao.PushLayout<float>(2); // position
@@ -80,14 +83,9 @@ void Application::Update() {
 }
 
 void Application::renderParticles() const {
-    m_Vao.Clear();
+    m_Shader.Use();
 
-    for (const auto& particle : m_Simulation.GetParticles()) {
-        m_Vao.Append(particle.x, particle.y);
-    }
-
-    m_Vao.Upload();
-    m_Vao.Draw();
+    m_Vao.Draw(m_Simulation.GetPositions());
 }
 
 void Application::Render() const {
