@@ -1,5 +1,7 @@
 #version 430 core
 
+in vec3 v_Colour;
+
 out vec4 FragColor;
 
 void main() {
@@ -8,5 +10,5 @@ void main() {
     if (dot(coord, coord) > 1.0)
         discard;
 
-    FragColor = vec4(0.0, 0.5, 1.0, 1.0);
+    FragColor = vec4(v_Colour, 1.0);
 }

@@ -28,6 +28,7 @@ Application::Application() {
 
     m_Shader.Use();
     m_Shader.SetUniform<float>("u_Radius", sim::ParticleRadius * sim::SimScale);
+    m_Shader.SetUniform<float>("u_VelocityMax", sim::VelocityDisplayMax);
 
     (void)m_Simulation.LoadShaders("Resources/Shaders/Compute");
 

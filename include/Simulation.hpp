@@ -26,6 +26,8 @@ namespace sim {
     constexpr inline float ParticleRadius = 0.05f;
     constexpr inline float ParticleSpacing = 0.008f;
 
+    constexpr inline float VelocityDisplayMax = 6.5f;
+
     constexpr inline float SimScale = 80.f;
 
     constexpr inline int CellsPerRadius = 2;
@@ -112,6 +114,7 @@ namespace sim {
 
         void Step(float deltaTime);
 
+        [[nodiscard]]
         const gl::SSBO& GetPositions() const {
             return m_PositionsBuffer;
         }
