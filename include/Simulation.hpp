@@ -15,16 +15,16 @@ namespace sim {
     constexpr inline float Gravity = 12.f;
     constexpr inline float Damping = 0.95f;
     constexpr inline float SmoothingRadius = 0.35f;
-    constexpr inline float RestDensity = 30.f;
-    constexpr inline float Pressure = 500.f;
+    constexpr inline float RestDensity = 40.f;
+    constexpr inline float Pressure = 1000.f;
     constexpr inline float NearPressure = 18.f;
     constexpr inline float Viscosity = 0.06f;
     constexpr inline float PredictionFactor = 1.f / 120.f;
-    constexpr inline float InteractionRadius = 2.f;
-    constexpr inline float InteractionStrength = 90.f;
+    constexpr inline float InteractionRadius = 3.f;
+    constexpr inline float InteractionStrength = 150.f;
 
-    constexpr inline float ParticleRadius = 0.05f;
-    constexpr inline float ParticleSpacing = 0.008f;
+    constexpr inline float ParticleRadius = 0.075f;
+    constexpr inline float ParticleSpacing = 0.01f;
 
     constexpr inline float VelocityDisplayMax = 6.5f;
 

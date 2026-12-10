@@ -4,10 +4,10 @@ in vec2 v_UV;
 
 out vec4 FragColor;
 
-uniform sampler2D u_Field; // x - density, y - density weighted speed
+uniform sampler2D u_Field;      // x - density, y - density weighted speed
+uniform sampler2D u_Background;
 uniform vec2 u_Resolution;
 uniform float u_Time;
-uniform float u_TileSize;
 uniform float u_BulkDensity;
 uniform float u_Threshold;
 
@@ -50,28 +50,6 @@ float caustics(vec2 uv) {
     return pow(abs(c), 8.0);
 }
 
-vec3 background(vec2 uv) {
-    const vec2 p = uv * u_Resolution / u_TileSize;
-    const vec2 cell = floor(p);
-    const vec2 local = abs(fract(p) - 0.5);
-
-    const float edge = 0.5 - max(local.x, local.y);
-    const float grout = 1.0 - smoothstep(0.0, 0.025, edge);
-
-    vec3 colour = mix(vec3(0.025, 0.05, 0.085), vec3(0.075, 0.13, 0.2), uv.y);
-    colour *= 0.88 + 0.24 * hash(cell);
-    colour = mix(colour, colour * 0.45, grout);
-
-    // soft light from the top left
-    colour += vec3(0.1, 0.16, 0.2) * pow(max(1.0 - length((uv - vec2(0.25, 1.0)) * vec2(1.0, 1.6)), 0.0), 2.0);
-
-    // vignette
-    const vec2 centre = uv - 0.5;
-    colour *= 1.0 - dot(centre, centre) * 0.8;
-
-    return colour;
-}
-
 vec3 sky(vec3 dir) {
     const float t = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
     return mix(vec3(0.25, 0.4, 0.58), vec3(0.9, 0.96, 1.0), pow(t, 1.5));
@@ -94,11 +72,12 @@ void main() {
     // the shadow of the liquid on the wall, away from the light
     const float shadow = smoothstep(0.1, 0.7, textureLod(u_Field, v_UV + LightDir.xy * 60.0 / u_Resolution, 2.0).x / u_BulkDensity);
 
-    vec3 colour = background(v_UV) * (1.0 - 0.4 * shadow);
+    vec3 colour = texture(u_Background, v_UV).rgb * (1.0 - 0.4 * shadow);
 
-    // soft glow around the liquid
-    colour += vec3(0.08, 0.3, 0.55) * (smoothstep(0.02, 0.6, aura) * 0.25);
+    // the liquid lights up the air around it
+    colour += vec3(0.1, 0.42, 0.85) * (smoothstep(0.02, 0.6, aura) * 0.4);
 
+    // antialiased edge of the surface
     const float width = max(fwidth(density), 1e-4);
     const float mask = smoothstep(u_Threshold - width, u_Threshold + width, density);
 
@@ -126,21 +105,29 @@ void main() {
         // the wall seen through the surface, bent by its slope, every colour a bit differently
         const vec2 bend = normal.xy * 0.05;
         const vec3 refracted = vec3(
-            background(v_UV + bend * 1.15).r,
-            background(v_UV + bend).g,
-            background(v_UV + bend * 0.85).b
+            texture(u_Background, v_UV + bend * 1.15).r,
+            texture(u_Background, v_UV + bend).g,
+            texture(u_Background, v_UV + bend * 0.85).b
         );
 
         // red is absorbed first, so deeper water turns blue
         const vec3 absorb = exp(-vec3(3.0, 1.0, 0.4) * thickness * 1.1);
 
         const float lit = 0.75 + 0.4 * max(dot(normal, LightDir), 0.0);
-        const vec3 scatter = mix(vec3(0.06, 0.55, 0.95), vec3(0.02, 0.2, 0.68), smoothstep(0.35, 1.0, body));
+        const vec3 scatter = mix(vec3(0.05, 0.62, 1.0), vec3(0.02, 0.26, 0.82), smoothstep(0.35, 1.0, body));
 
         vec3 water = refracted * absorb * 2.2 + scatter * lit * (1.0 - absorb);
 
+        // light glows out of the thin edges, and the deep middle has a glow of its own
+        water += vec3(0.0, 0.3, 0.5) * ((1.0 - smoothstep(0.0, 0.3, thickness)) * 0.35);
+        water += vec3(0.02, 0.15, 0.4) * (smoothstep(0.4, 1.0, body) * 0.3);
+
         // light patterns on the wall, fainter in the deep middle
         water += vec3(0.45, 0.85, 1.0) * (caustics(v_UV + bend) * 0.55 * (1.0 - 0.5 * smoothstep(0.5, 1.0, body)));
+
+        // richer colour
+        const float luma = dot(water, vec3(0.299, 0.587, 0.114));
+        water = mix(vec3(luma), water, 1.25);
 
         // foam on thin edges, more of it where the liquid is fast
         const float edgeBand = 1.0 - smoothstep(0.0, 0.16, thickness);

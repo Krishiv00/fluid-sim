@@ -8,6 +8,7 @@
 class Application {
 private:
     void setupViewport();
+    void setupBackground(unsigned int width, unsigned int height);
 
     // ctx
     mutable gl::Window m_Window;
@@ -18,8 +19,15 @@ private:
     sim::Engine m_Simulation;
     bool m_SimulationRunning{false};
 
+    gl::Shader m_BackgroundShader;
+    gl::RenderTarget m_Background;
+    gl::VertexArray m_Screen{gl::PrimitiveType::Triangles};
+
     // render
     mutable sim::FluidRenderer m_Renderer;
+
+    static constexpr sim::RenderMode DefaultRenderMode = sim::RenderMode::Balanced;
+    void setRenderMode(sim::RenderMode mode);
 
 public:
     Application();
