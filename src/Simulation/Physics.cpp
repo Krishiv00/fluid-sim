@@ -57,6 +57,80 @@ static constexpr float GetNearPreassure(float nearDensity) {
     return nearDensity * NearPressure;
 }
 
+#pragma region SpatialHash
+
+static constexpr unsigned int HashK1 = 15823u;
+static constexpr unsigned int HashK2 = 9737333u;
+
+[[nodiscard]]
+static vec2i GetCell(vec2f position, float radius) {
+    return vec2i(
+        static_cast<int>(std::floor(position.x / radius)),
+        static_cast<int>(std::floor(position.y / radius))
+    );
+}
+
+[[nodiscard]]
+static constexpr unsigned int HashCell(vec2i cell) {
+    // negative cells wrap around, same as unsigned math on the gpu
+    return static_cast<unsigned int>(cell.x) * HashK1 + static_cast<unsigned int>(cell.y) * HashK2;
+}
+
+[[nodiscard]]
+static constexpr unsigned int KeyFromHash(unsigned int hash, unsigned int tableSize) {
+    return hash % tableSize;
+}
+
+void Engine::updateSpatialHash() {
+    const unsigned int count = static_cast<unsigned int>(m_Positions.size());
+
+    m_SpatialIndices.resize(count);
+    m_SpatialOffsets.assign(count, count);
+
+    for (unsigned int i = 0; i < count; ++i) {
+        const vec2i cell = GetCell(m_PredictedPositions[i], SmoothingRadius);
+        const unsigned int hash = HashCell(cell);
+        m_SpatialIndices[i] = {i, hash, KeyFromHash(hash, count)};
+    }
+
+    std::sort(m_SpatialIndices.begin(), m_SpatialIndices.end(),
+        [](const SpatialEntry& a, const SpatialEntry& b) { return a.key < b.key; });
+
+    // offsets[key] = first entry of that key in the sorted array
+    for (unsigned int i = 0; i < count; ++i) {
+        const unsigned int key = m_SpatialIndices[i].key;
+        const unsigned int keyPrev = i == 0 ? count : m_SpatialIndices[i - 1].key;
+
+        if (key != keyPrev) m_SpatialOffsets[key] = i;
+    }
+}
+
+template <typename Fn>
+void Engine::forEachNeighbour(vec2f point, Fn&& fn) const {
+    const unsigned int count = static_cast<unsigned int>(m_Positions.size());
+    const vec2i origin = GetCell(point, SmoothingRadius);
+
+    for (int dx = -1; dx <= 1; ++dx) {
+        for (int dy = -1; dy <= 1; ++dy) {
+            const unsigned int hash = HashCell(vec2i(origin.x + dx, origin.y + dy));
+            const unsigned int key = KeyFromHash(hash, count);
+
+            unsigned int current = m_SpatialOffsets[key];
+
+            while (current < count) {
+                const SpatialEntry& entry = m_SpatialIndices[current++];
+
+                // no longer looking at the correct bin
+                if (entry.key != key) break;
+                // different cell that landed in the same bin
+                if (entry.hash != hash) continue;
+
+                fn(entry.index);
+            }
+        }
+    }
+}
+
 #pragma region ExternalForces
 
 vec2f Engine::externalForces(vec2f position, vec2f velocity) const {
@@ -90,11 +164,11 @@ vec2f Engine::densityFor(std::size_t idx) const {
     float density = 0.f;
     float nearDensity = 0.f;
 
-    for (int i = 0; i < m_Positions.size(); ++i) {
+    forEachNeighbour(sample, [&](unsigned int i) {
         const float dist = (m_PredictedPositions[i] - sample).Length();
         density += Smoothing(SmoothingRadius, dist);
         nearDensity += NearSmoothing(SmoothingRadius, dist);
-    }
+    });
 
     return vec2f(density, nearDensity);
 }
@@ -119,12 +193,12 @@ vec2f Engine::preassureFor(std::size_t idx) const {
 
     vec2f preassure(0.f, 0.f);
 
-    for (int i = 0; i < m_Positions.size(); ++i) {
-        if (i == idx) continue;
+    forEachNeighbour(samplePosition, [&](unsigned int i) {
+        if (i == idx) return;
 
         const vec2f delta = m_PredictedPositions[i] - samplePosition;
         const float dist = delta.Length();
-        if (dist >= SmoothingRadius) continue;
+        if (dist >= SmoothingRadius) return;
 
         const vec2f dir = dist > 0.f ? delta / dist : vec2f(0.f, 1.f);
 
@@ -136,7 +210,7 @@ vec2f Engine::preassureFor(std::size_t idx) const {
 
         preassure += shared * dir * SmoothingSlope(SmoothingRadius, dist) / density;
         preassure += nearShared * dir * NearSmoothingSlope(SmoothingRadius, dist) / nearDensity;
-    }
+    });
 
     return preassure;
 }
@@ -149,14 +223,14 @@ vec2f Engine::viscosityFor(std::size_t idx) const {
 
     vec2f viscosity(0.f, 0.f);
 
-    for (int i = 0; i < m_Positions.size(); ++i) {
-        if (i == idx) continue;
+    forEachNeighbour(samplePosition, [&](unsigned int i) {
+        if (i == idx) return;
 
         const float dist = (m_PredictedPositions[i] - samplePosition).Length();
-        if (dist >= SmoothingRadius) continue;
+        if (dist >= SmoothingRadius) return;
 
         viscosity += (m_Velocities[i] - sampleVelocity) * ViscositySmoothing(SmoothingRadius, dist);
-    }
+    });
 
     return viscosity;
 }

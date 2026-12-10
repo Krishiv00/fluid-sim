@@ -26,6 +26,19 @@ namespace sim {
 
     class Engine {
     private:
+        struct SpatialEntry {
+            unsigned int index;
+            unsigned int hash;
+            unsigned int key;
+        };
+
+        // sorts particles by the hash of their cell so neighbours can be looked up
+        void updateSpatialHash();
+
+        // calls fn(index) for every particle in the 3x3 cells around point
+        template <typename Fn>
+        void forEachNeighbour(vec2f point, Fn&& fn) const;
+
         // gravity, plus the mouse pulling (strength > 0) or pushing (strength < 0) particles
         vec2f externalForces(vec2f position, vec2f velocity) const;
 
@@ -43,6 +56,10 @@ namespace sim {
 
         // x - density, y - near density
         std::vector<vec2f> m_Densities;
+
+        // spatial hash, same layout as a gpu buffer
+        std::vector<SpatialEntry> m_SpatialIndices;
+        std::vector<unsigned int> m_SpatialOffsets;
 
         vec2f m_InteractionPoint;
         float m_InteractionStrength{0.f};

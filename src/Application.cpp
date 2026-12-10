@@ -28,7 +28,7 @@ Application::Application() {
 
     setupViewport();
 
-    m_Simulation.SpawnCube(35);
+    m_Simulation.SpawnCube(60);
 
     m_Vao.SetPrimitiveType(gl::PrimitiveType::Points);
     m_Vao.PushLayout<float>(2); // position

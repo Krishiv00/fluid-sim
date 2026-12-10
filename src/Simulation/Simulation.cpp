@@ -40,6 +40,8 @@ void Engine::Step(float deltaTime) {
         m_PredictedPositions[i] = m_Positions[i] + m_Velocities[i] * PredictionFactor;
     }
 
+    updateSpatialHash();
+
     // density caching
     for (int i = 0; i < m_Positions.size(); ++i) {
         m_Densities[i] = densityFor(i);
