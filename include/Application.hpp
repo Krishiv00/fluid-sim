@@ -3,6 +3,7 @@
 #include "GLIM/Graphics.hpp"
 
 #include "Simulation.hpp"
+#include "FluidRenderer.hpp"
 
 class Application {
 private:
@@ -18,8 +19,7 @@ private:
     bool m_SimulationRunning{false};
 
     // render
-    gl::Shader m_Shader;
-    mutable gl::VertexArray m_Vao;
+    mutable sim::FluidRenderer m_Renderer;
 
 public:
     Application();

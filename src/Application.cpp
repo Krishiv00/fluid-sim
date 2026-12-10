@@ -9,8 +9,7 @@ void Application::setupViewport() {
 
     m_Simulation.SetViewport(size.x / sim::SimScale, size.y / sim::SimScale);
 
-    m_Shader.Use();
-    m_Shader.SetUniform("u_Camera", camera);
+    m_Renderer.SetCamera(camera);
 }
 
 Application::Application() {
@@ -21,14 +20,7 @@ Application::Application() {
 
     m_Window.SetFullscreen(true);
 
-    (void)m_Shader.LoadFromFile(
-        "Resources/Shaders/vert.glsl",
-        "Resources/Shaders/frag.glsl"
-    );
-
-    m_Shader.Use();
-    m_Shader.SetUniform<float>("u_Radius", sim::ParticleRadius * sim::SimScale);
-    m_Shader.SetUniform<float>("u_VelocityMax", sim::VelocityDisplayMax);
+    (void)m_Renderer.Load("Resources/Shaders");
 
     (void)m_Simulation.LoadShaders("Resources/Shaders/Compute");
 
@@ -36,9 +28,6 @@ Application::Application() {
 
     m_Simulation.SpawnCube(60);
     m_Simulation.Upload();
-
-    m_Vao.SetPrimitiveType(gl::PrimitiveType::Points);
-    m_Vao.PushLayout<float>(2); // position
 }
 
 void Application::HandleEvents() {
@@ -89,8 +78,7 @@ void Application::Update() {
 void Application::Render() const {
     m_Window.Clear(gl::Color::Black, false);
 
-    m_Shader.Use();
-    m_Vao.Draw(m_Simulation.GetPositions());
+    m_Renderer.Draw(m_Simulation.GetPositions());
 
     m_Window.Display();
 }

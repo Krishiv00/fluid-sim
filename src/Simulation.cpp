@@ -154,6 +154,7 @@ void Engine::Step(float deltaTime) {
     gl::Barrier(gl::BarrierType::BufferUpdate);
     m_CellsBuffer.Clear();
 
+    // external forces, position prediction and cell counting
     m_PredictShader.Use();
     m_PredictShader.SetUniform<float>("u_DeltaTime", deltaTime);
     m_PredictShader.SetUniform<vec2f>("u_InteractionPoint", m_InteractionPoint);
