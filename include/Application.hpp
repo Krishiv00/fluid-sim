@@ -11,7 +11,7 @@ private:
     void setupBackground(unsigned int width, unsigned int height);
 
     // ctx
-    mutable gl::Window m_Window;
+    gl::Window m_Window;
     gl::Clock m_Clock;
     gl::Profiler m_Perft;
 
@@ -34,7 +34,7 @@ public:
 
     void HandleEvents();
     void Update();
-    void Render() const;
+    void Render();
 
     [[nodiscard]]
     bool IsRunning() const {

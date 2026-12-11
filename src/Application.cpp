@@ -12,6 +12,8 @@ void Application::setupViewport() {
     m_Renderer.SetCamera(camera);
 
     setupBackground(size.x, size.y);
+
+    m_Clock.Restart();
 }
 
 void Application::setupBackground(unsigned int width, unsigned int height) {
@@ -39,7 +41,9 @@ void Application::setupBackground(unsigned int width, unsigned int height) {
 void Application::setRenderMode(sim::RenderMode mode) {
     if (!m_Renderer.SetMode(mode)) return;
 
-    m_Window.SetTitle(std::string("Fluid Simulation | ") + sim::render::Name(mode));
+    m_Window.SetMetadata(sim::render::Name(mode));
+
+    m_Clock.Restart();
 }
 
 Application::Application() {
@@ -63,7 +67,7 @@ Application::Application() {
 
     setupViewport();
 
-    m_Simulation.SpawnCube(70);
+    m_Simulation.SpawnCube(80);
     m_Simulation.Upload();
 }
 
@@ -90,7 +94,7 @@ void Application::HandleEvents() {
                 const int next = (static_cast<int>(m_Renderer.GetMode()) + 1) % sim::render::ModeCount;
                 setRenderMode(static_cast<sim::RenderMode>(next));
             } else if (key->Scancode == gl::Keyboard::Scancode::F11) {
-                m_Window.SetFullscreen(!m_Window.GetFullscreen());
+                m_Window.ToggleFullscreen();
                 setupViewport();
             }
         }
@@ -119,14 +123,14 @@ void Application::Update() {
     }
 
     if (m_Perft.Tick()) {
-        m_Window.SetTitle(
-            std::string("Fluid Simulation | ") + sim::render::Name(m_Renderer.GetMode()) +
-            " | Fps: " + std::to_string(m_Perft.GetAverageFPS())
+        m_Window.SetMetadata(
+            sim::render::Name(m_Renderer.GetMode()) +
+            (" | Fps: " + std::to_string(m_Perft.GetAverageFPS()))
         );
     }
 }
 
-void Application::Render() const {
+void Application::Render() {
     m_Window.Clear(gl::Color::Black, false);
 
     m_Renderer.Draw(m_Simulation.GetPositions(), m_Background);
