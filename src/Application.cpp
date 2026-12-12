@@ -4,12 +4,9 @@ void Application::setupViewport() {
     const vec2u size = m_Window.GetSize();
     if (size.x == 0u || size.y == 0u) return;
 
-    gl::Camera2D camera{vec2f(), vec2f(size)};
-    camera.SetZoom(sim::SimScale);
-
     m_Simulation.SetViewport(size.x / sim::SimScale, size.y / sim::SimScale);
 
-    m_Renderer.SetCamera(camera);
+    m_Renderer.SetCamera(gl::Camera2D(vec2f(), vec2f(size / sim::SimScale)));
 
     setupBackground(size.x, size.y);
 

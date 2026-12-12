@@ -1,7 +1,11 @@
+GLIM_DIR := C:/GLIM
+GLIM_INCLUDE := $(GLIM_DIR)/include
+GLIM_LIB := $(GLIM_DIR)/lib
+
+GLIM_MODULES := graphics system
+
 SRC_DIR := src
 INCLUDE_DIR := include
-GLIM_INCLUDE := C:/GLIM/include
-GLIM_LIB := C:/GLIM/lib
 BUILD_DIR := build
 OUT_DIR := dist
 EXE_NAME := main
@@ -11,7 +15,8 @@ DIST_ASSETS := Resources
 CXX := g++
 EXTRA_LDFLAGS :=
 
-MAKEFLAGS += -j
+JOBS := $(if $(NUMBER_OF_PROCESSORS),$(NUMBER_OF_PROCESSORS),4)
+MAKEFLAGS += -j$(JOBS)
 
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
 CPP_FILES := $(call rwildcard,$(SRC_DIR),*.cpp)
@@ -29,17 +34,17 @@ ASSET_TARGETS := $(addprefix copy-asset-,$(DIST_ASSETS))
 COMMON_FLAGS := -I$(GLIM_INCLUDE) -I$(INCLUDE_DIR) -std=c++23 -fno-exceptions -ffast-math
 
 DEV_FLAGS := $(COMMON_FLAGS) -Os -pipe -MMD -MP
-DEV_LIBS := -lglim -lglfw3 -lopengl32 -lglew32 -lgdi32
+DEV_LIBS := $(addprefix -lglim-,$(GLIM_MODULES)) -lopengl32
 
-REL_FLAGS := $(COMMON_FLAGS) -O3 -DNDEBUG -DSFML_STATIC -ffunction-sections -fdata-sections -fmerge-all-constants
+REL_FLAGS := $(COMMON_FLAGS) -O3 -DNDEBUG -ffunction-sections -fdata-sections -pipe -MMD -MP
 REL_LDFLAGS := -static -s -mwindows -Wl,--gc-sections
-REL_LIBS := -lglim -lglew32 -lgdi32 -lopengl32 -lglfw3 -lwinmm -lpthread
+REL_LIBS := $(addsuffix -s,$(addprefix -lglim-,$(GLIM_MODULES)))
 
 mkdir_cmd = if not exist "$(subst /,\,$1)" mkdir "$(subst /,\,$1)"
 
 .SECONDEXPANSION:
 
-.PHONY: all dev release clean FORCE $(ASSET_TARGETS)
+.PHONY: all dev release clean $(ASSET_TARGETS)
 
 all: dev
 	@echo Running $(DEV_EXE)
@@ -61,11 +66,9 @@ release: $(RES_OBJ) $(REL_OBJ) $(ASSET_TARGETS) | $(OUT_DIR)
 	@objdump -p "$(REL_EXE)" | findstr /C:"DLL Name"
 	@echo Done $(OUT_DIR)/ is ready to ship
 
-$(REL_DIR)/%.o: $(SRC_DIR)/%.cpp FORCE | $$(@D)
+$(REL_DIR)/%.o: $(SRC_DIR)/%.cpp Makefile | $$(@D)
 	@echo Compiling $<
 	@$(CXX) $(REL_FLAGS) -c $< -o $@
-
-FORCE:
 
 $(ASSET_TARGETS): copy-asset-%: | $(OUT_DIR)
 	@echo Copying $*
@@ -89,5 +92,6 @@ $(OBJ_DIRS): | $(BUILD_DIR)
 clean:
 	@echo Cleaning $(BUILD_DIR)/
 	@if exist "$(BUILD_DIR)" rmdir /S /Q "$(BUILD_DIR)"
+	@if exist "resource.rc" del /Q resource.rc
 
--include $(DEV_OBJ:.o=.d)
+-include $(DEV_OBJ:.o=.d) $(REL_OBJ:.o=.d)

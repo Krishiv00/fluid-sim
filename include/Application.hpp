@@ -38,6 +38,6 @@ public:
 
     [[nodiscard]]
     bool IsRunning() const {
-        return m_Window.isOpen();
+        return m_Window.IsOpen();
     }
 };

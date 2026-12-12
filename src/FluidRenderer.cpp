@@ -119,7 +119,7 @@ void FluidRenderer::Draw(const gl::SSBO& positions, const gl::RenderTarget& back
 
     // balls are drawn straight over the background
     if (!render::IsWater(m_Mode)) {
-        background.BlitToWindow();
+        background.Blit();
 
         m_ParticleShader.Use();
         m_Vao.Draw(positions);
